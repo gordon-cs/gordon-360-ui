@@ -17,7 +17,7 @@ import { Participation } from 'services/membership';
 import membershipService from 'services/membership';
 import involvementService from 'services/involvements';
 import sessionService from 'services/session';
-import { useNavigate } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import { getCurrentPosters, hidePoster } from 'services/poster';
 import { useLocation } from 'react-router-dom';
 import CropPoster from './Forms/CropPoster';
@@ -31,7 +31,6 @@ const Posters = () => {
   const [openUploadForm, setOpenUploadForm] = useState(false);
   const [loadingInvolvements, setLoadingInvolvements] = useState(true);
   const { profile } = useUser();
-  const [myUploadedPosterIds, setMyUploadedPosterIds] = useState(new Set());
   const [allInvolvements, setAllInvolvements] = useState([]);
   const [myInvolvements, setMyInvolvements] = useState([]);
   const [selectedSession, setSelectedSession] = useState('');
@@ -42,6 +41,7 @@ const Posters = () => {
   const [openDeleteDialog, setOpenDeleteDialog] = useState(false);
   const [posterToDelete, setPosterToDelete] = useState(null);
   const isSiteAdmin = useAuthGroups(AuthGroup.SiteAdmin);
+  const isFaculty = useAuthGroups(AuthGroup.Faculty);
   const [openEditDialog, setOpenEditDialog] = useState(false);
   const [posterToEdit, setPosterToEdit] = useState(null);
 
@@ -64,18 +64,15 @@ const Posters = () => {
   const isOnline = useNetworkStatus();
   const navigate = useNavigate();
 
-  const isMyClub = (ClubCode, posterID) => {
-    return (
-      myInvolvements.some(
-        (inv) =>
-          inv.ActivityCode === ClubCode &&
-          ['MEMBR', 'LEAD', 'ADV', 'GUEST'].includes(inv.Participation),
-      ) || myUploadedPosterIds.has(posterID)
+  const isMyClub = (ClubCode) =>
+    myInvolvements.some(
+      (inv) =>
+        inv.ActivityCode === ClubCode &&
+        ['MEMBR', 'LEAD', 'ADV', 'GUEST'].includes(inv.Participation),
     );
-  };
 
-  const myClubPosters = allPosters.filter((item) => isMyClub(item.ClubCode, item.ID));
-  const otherPosters = allPosters.filter((item) => !isMyClub(item.ClubCode, item.ID));
+  const myClubPosters = allPosters.filter((item) => isMyClub(item.ClubCode));
+  const otherPosters = allPosters.filter((item) => !isMyClub(item.ClubCode));
   const sessionFromURL = new URLSearchParams(location.search).get('session');
 
   useEffect(() => {
@@ -227,15 +224,9 @@ const Posters = () => {
                 onClose={clearOnClose}
                 onCropSubmit={handleCropSubmit}
                 createSnackbar={createSnackbar}
-                onSubmitSuccess={(createdPoster) => {
-                  const normalizedPoster = {
-                    ...createdPoster,
-                    ClubCode: createdPoster.ACT_CDE,
-                    ID: createdPoster.ID || crypto.randomUUID(),
-                  };
-
-                  setAllPosters((prev) => [normalizedPoster, ...prev]);
-                  setMyUploadedPosterIds((prev) => new Set(prev).add(normalizedPoster.ID));
+                onSubmitSuccess={() => {
+                  // New uploads start as "Pending Approval" and only reach the feed once a
+                  // faculty member approves them, so don't add them to the live list here.
                   setOpenUploadForm(false);
                   setCroppedImage(null);
                 }}
@@ -355,12 +346,23 @@ const Posters = () => {
                 <Grid item xs={7} align="left">
                   My Upcoming Club Events
                 </Grid>
-                {myInvolvements.some(
-                  (inv) =>
-                    inv.Participation === Participation.Advisor ||
-                    inv.Participation === Participation.Leader,
-                ) ? (
-                  <Grid item xs={5} align="right">
+                <Grid item xs={5} align="right">
+                  {isFaculty && (
+                    <Button
+                      variant="outlined"
+                      color="secondary"
+                      component={Link}
+                      to="/posters/approval"
+                      sx={{ mr: 1 }}
+                    >
+                      Poster Approval
+                    </Button>
+                  )}
+                  {myInvolvements.some(
+                    (inv) =>
+                      inv.Participation === Participation.Advisor ||
+                      inv.Participation === Participation.Leader,
+                  ) && (
                     <Button
                       variant="contained"
                       color="secondary"
@@ -372,8 +374,8 @@ const Posters = () => {
                         'Upload Poster'
                       )}
                     </Button>
-                  </Grid>
-                ) : null}
+                  )}
+                </Grid>
               </Grid>
             }
             className="gc360_header"

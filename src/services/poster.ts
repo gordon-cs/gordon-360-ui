@@ -99,6 +99,14 @@ const deletePoster = (posterID: number): Promise<CreatedPoster> => http.del(`pos
 const hidePoster = (posterID: number): Promise<CreatedPoster> =>
   http.post(`posters/hide/${posterID}`);
 
+// Poster approval (Faculty only)
+const getPendingPosters = (): Promise<Poster[]> => http.get(`posters/pending`);
+
+const approvePoster = (posterID: number): Promise<Poster> =>
+  http.put(`posters/${posterID}/approve`);
+
+const rejectPoster = (posterID: number): Promise<Poster> => http.put(`posters/${posterID}/reject`);
+
 export {
   createPoster,
   getPosters,
@@ -111,4 +119,9 @@ export {
   editPoster,
   deletePoster,
   hidePoster,
+  getPendingPosters,
+  approvePoster,
+  rejectPoster,
 };
+
+export type { Poster };
