@@ -1,5 +1,6 @@
 import HorizontalPosterCarousel from './HorizontalPosterCarousel';
 import horizontalTestImage from 'views/Posters/images/How to Upload a TV Poster.png';
+import horizontalTestImageThree from 'views/Posters/images/Horizontal-3.png';
 
 // This route is a public, direct-link version of the poster carousel.
 // It reuses the live poster feed but removes the normal app chrome so the posters can
@@ -10,15 +11,18 @@ const testPosters = [
     Title: 'Landscape TV Slide Test 1',
     ImagePath: horizontalTestImage,
   },
+  {
+    ID: 'tv-slide-test-3',
+    Title: 'Landscape TV Slide Test 3',
+    ImagePath: horizontalTestImageThree,
+  },
 ];
 
-// Change this to 'test' when you want the hidden page to use the local poster set.
-// Leave it as 'live' to use the live posters that the main site uses.
-const POSTER_SOURCE = 'test';
+// Use the live feed by default; switch to 'test' to preview the local TV slides.
+const POSTER_SOURCE = 'live';
 
 const HiddenPosters = () => {
   const postersOverride = POSTER_SOURCE === 'test' ? testPosters : undefined;
-
   return <HorizontalPosterCarousel postersOverride={postersOverride} />;
 };
 

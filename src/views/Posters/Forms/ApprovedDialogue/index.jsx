@@ -47,13 +47,13 @@ const PosterCheck = ({
           try {
             const createdTvSlide = await createPoster(tvSlidePosterInfo);
             if (onSubmitSuccess) onSubmitSuccess(createdTvSlide);
-            createSnackbar('Poster and TV slide submitted successfully', 'success');
+            createSnackbar('Poster and TV slide submitted for approval', 'success');
           } catch (error) {
             console.error('Error submitting TV slide:', error);
             createSnackbar('Poster submitted, but the TV slide could not be submitted.', 'error');
           }
         } else {
-          createSnackbar('Poster created successfully', 'success');
+          createSnackbar('Poster submitted for approval', 'success');
         }
       }
       onClose();
