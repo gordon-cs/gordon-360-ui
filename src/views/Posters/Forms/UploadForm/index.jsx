@@ -7,8 +7,6 @@ import {
   Dialog,
   DialogContent,
   CardHeader,
-  FormControlLabel,
-  Switch,
 } from '@mui/material';
 import membershipService, { Participation } from 'services/membership';
 import CropPoster from '../CropPoster';
@@ -21,16 +19,43 @@ import sessionService from 'services/session';
 import { useLocation } from 'react-router-dom';
 import styles from './UploadForm.module.scss';
 
-const UploadForm = ({ onClose, onCropSubmit, poster, onSubmitSuccess, createSnackbar }) => {
+const getCurrentDateTime = () => {
+  const now = new Date();
+  const pad = (value) => String(value).padStart(2, '0');
+
+  return `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}T${pad(
+    now.getHours(),
+  )}:00`;
+};
+
+const setMinutesToZero = (dateTime) => {
+  if (!dateTime) return '';
+
+  const [date, time] = dateTime.split('T');
+  if (!date || !time || time.length < 2) return dateTime;
+
+  return `${date}T${time.slice(0, 2)}:00`;
+};
+
+const UploadForm = ({
+  onClose,
+  onCropSubmit,
+  poster,
+  onSubmitSuccess,
+  createSnackbar,
+  onTvCropSubmit,
+  uploadType = 'poster',
+}) => {
   const isEditing = !!poster;
+  const isTvOnly = uploadType === 'tv';
 
   const [priorityStatus, setPriorityStatus] = useState('');
   const [selectedClub, setSelectedClub] = useState('');
   const [openCropPoster, setOpenCropPoster] = useState(false);
   const [openTvSlideCropper, setOpenTvSlideCropper] = useState(false);
   const [openPosterCheck, setOpenPosterCheck] = useState(false);
-  const [startTime, setStartTime] = useState('');
-  const [endTime, setEndTime] = useState('');
+  const [startTime, setStartTime] = useState(getCurrentDateTime);
+  const [endTime, setEndTime] = useState(getCurrentDateTime);
   const [title, setTitle] = useState('');
   const [description, setDescription] = useState('');
   const [isSubmitDisabled, setIsSubmitDisabled] = useState(true);
@@ -41,14 +66,13 @@ const UploadForm = ({ onClose, onCropSubmit, poster, onSubmitSuccess, createSnac
   const sessionFromURL = new URLSearchParams(location.search).get('session');
   const [croppedImage, setCroppedImage] = useState(null);
   const [tvSlideImage, setTvSlideImage] = useState(null);
-  const [includeDigitalSignage, setIncludeDigitalSignage] = useState(false);
 
   useEffect(() => {
     if (poster) {
       setPriorityStatus(poster.Priority === 1 ? 1 : 2); // based on your Priority logic
       setSelectedClub(poster.ClubCode);
-      setStartTime(poster.VisibleDate);
-      setEndTime(poster.ExpirationDate);
+      setStartTime(setMinutesToZero(poster.VisibleDate));
+      setEndTime(setMinutesToZero(poster.ExpirationDate));
       setTitle(poster.Title);
       setDescription(poster.Description);
       setCroppedImage(poster.ImagePath);
@@ -102,6 +126,7 @@ const UploadForm = ({ onClose, onCropSubmit, poster, onSubmitSuccess, createSnac
   const handleTvSlideCropSubmit = (imageData) => {
     setTvSlideImage(imageData);
     setOpenTvSlideCropper(false);
+    onTvCropSubmit?.(imageData);
   };
 
   useEffect(() => {
@@ -123,14 +148,17 @@ const UploadForm = ({ onClose, onCropSubmit, poster, onSubmitSuccess, createSnac
 
   useEffect(() => {
     const checkIfFormIsValid = () => {
-      const imageIsValid = isEditing ? true : Boolean(croppedImage);
+      const imageIsValid = isEditing
+        ? true
+        : isTvOnly
+          ? Boolean(tvSlideImage)
+          : Boolean(croppedImage);
       const isValid =
         startTime &&
         endTime &&
         title &&
         description &&
         imageIsValid &&
-        (!includeDigitalSignage || Boolean(tvSlideImage)) &&
         (selectedClub !== 'CEC' || priorityStatus);
 
       console.log('Form validity check:', {
@@ -141,7 +169,6 @@ const UploadForm = ({ onClose, onCropSubmit, poster, onSubmitSuccess, createSnac
         selectedClub,
         croppedImage,
         tvSlideImage,
-        includeDigitalSignage,
         imageIsValid,
         priorityStatus,
         isEditing,
@@ -160,9 +187,9 @@ const UploadForm = ({ onClose, onCropSubmit, poster, onSubmitSuccess, createSnac
     selectedClub,
     croppedImage,
     tvSlideImage,
-    includeDigitalSignage,
     priorityStatus,
     isEditing,
+    isTvOnly,
     poster,
   ]);
 
@@ -178,7 +205,7 @@ const UploadForm = ({ onClose, onCropSubmit, poster, onSubmitSuccess, createSnac
       ACT_CDE: selectedClub,
       Title: title,
       Description: description,
-      ImagePath: croppedImage,
+      ImagePath: isTvOnly ? tvSlideImage : croppedImage,
       VisibleDate: startTime,
       ExpirationDate: endTime,
       UploaderADUsername: profile.AD_Username,
@@ -206,7 +233,7 @@ const UploadForm = ({ onClose, onCropSubmit, poster, onSubmitSuccess, createSnac
             open={openPosterCheck}
             onClose={() => setOpenPosterCheck(false)}
             posterInfo={posterInfo()}
-            tvSlidePosterInfo={includeDigitalSignage ? tvSlidePosterInfo() : undefined}
+            tvSlidePosterInfo={!isTvOnly && tvSlideImage ? tvSlidePosterInfo() : undefined}
             isEditing={isEditing}
             posterId={poster?.ID}
             onSubmitSuccess={onSubmitSuccess}
@@ -251,7 +278,8 @@ const UploadForm = ({ onClose, onCropSubmit, poster, onSubmitSuccess, createSnac
             fullWidth
             required
             value={startTime}
-            onChange={(e) => setStartTime(e.target.value)}
+            onChange={(e) => setStartTime(setMinutesToZero(e.target.value))}
+            inputProps={{ step: 3600 }}
             InputLabelProps={{
               classes: {
                 focused: styles.textFieldLabelFocused,
@@ -273,7 +301,8 @@ const UploadForm = ({ onClose, onCropSubmit, poster, onSubmitSuccess, createSnac
             fullWidth
             required
             value={endTime}
-            onChange={(e) => setEndTime(e.target.value)}
+            onChange={(e) => setEndTime(setMinutesToZero(e.target.value))}
+            inputProps={{ step: 3600 }}
             InputLabelProps={{
               classes: {
                 focused: styles.textFieldLabelFocused,
@@ -393,7 +422,7 @@ const UploadForm = ({ onClose, onCropSubmit, poster, onSubmitSuccess, createSnac
         )}
 
         <Grid item xs={12} className={styles.gridItem}>
-          {!croppedImage && (
+          {!isTvOnly && !croppedImage && (
             <Button
               variant="contained"
               className={styles.uploadPosterButton}
@@ -403,7 +432,7 @@ const UploadForm = ({ onClose, onCropSubmit, poster, onSubmitSuccess, createSnac
               &nbsp;Upload Poster
             </Button>
           )}
-          {croppedImage && (
+          {!isTvOnly && croppedImage && (
             <Button
               variant="contained"
               className={styles.uploadPosterButton}
@@ -415,42 +444,29 @@ const UploadForm = ({ onClose, onCropSubmit, poster, onSubmitSuccess, createSnac
           )}
         </Grid>
         <Grid item xs={12} className={styles.gridItem}>
-          {!isEditing && (
-            <div className={styles.digitalSignage}>
-              <h3>Campus Digital Signage</h3>
-              <FormControlLabel
-                control={
-                  <Switch
-                    checked={includeDigitalSignage}
-                    onChange={(event) => setIncludeDigitalSignage(event.target.checked)}
-                  />
-                }
-                label="Also submit a landscape TV slide?"
-              />
-              {includeDigitalSignage && !tvSlideImage && (
-                <Button
-                  type="button"
-                  variant="outlined"
-                  className={styles.uploadPosterButton}
-                  onClick={() => setOpenTvSlideCropper(true)}
-                >
-                  <AddCircleRoundedIcon />
-                  &nbsp;Upload TV Slide
-                </Button>
-              )}
-              {includeDigitalSignage && tvSlideImage && (
-                <Button
-                  type="button"
-                  variant="outlined"
-                  className={styles.uploadPosterButton}
-                  onClick={() => setOpenTvSlideCropper(true)}
-                >
-                  <ChangeCircleRoundedIcon />
-                  &nbsp;Change TV Slide
-                </Button>
-              )}
-            </div>
-          )}
+          {!isEditing &&
+            isTvOnly &&
+            (!tvSlideImage ? (
+              <Button
+                type="button"
+                variant="contained"
+                className={styles.uploadPosterButton}
+                onClick={() => setOpenTvSlideCropper(true)}
+              >
+                <AddCircleRoundedIcon />
+                &nbsp;Upload TV Display
+              </Button>
+            ) : (
+              <Button
+                type="button"
+                variant="contained"
+                className={styles.uploadPosterButton}
+                onClick={() => setOpenTvSlideCropper(true)}
+              >
+                <ChangeCircleRoundedIcon />
+                &nbsp;Change TV Display
+              </Button>
+            ))}
         </Grid>
         <Grid item xs={6} className={styles.gridItem}>
           <Button

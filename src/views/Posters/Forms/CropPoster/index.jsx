@@ -18,11 +18,7 @@ import CheckBoxRoundedIcon from '@mui/icons-material/CheckBoxRounded';
 import ClearOutlinedIcon from '@mui/icons-material/ClearRounded';
 import IconButton from '@mui/material/IconButton';
 import UndoIcon from '@mui/icons-material/Undo';
-
-const POSTER_WIDTH = 1056;
-const POSTER_HEIGHT = 1632;
-const TV_SLIDE_WIDTH = 1920;
-const TV_SLIDE_HEIGHT = 1080;
+import { POSTER_DIMENSIONS, TV_SLIDE_DIMENSIONS } from 'services/posterDimensions';
 
 const CropPoster = ({
   open,
@@ -37,8 +33,9 @@ const CropPoster = ({
   const [showCropper, setShowCropper] = useState(false);
   const cropperRef = useRef(null);
   const isLandscape = orientation === 'landscape';
-  const cropperWidth = isLandscape ? TV_SLIDE_WIDTH : POSTER_WIDTH;
-  const cropperHeight = isLandscape ? TV_SLIDE_HEIGHT : POSTER_HEIGHT;
+  const cropperDimensions = isLandscape ? TV_SLIDE_DIMENSIONS : POSTER_DIMENSIONS;
+  const cropperWidth = cropperDimensions.width;
+  const cropperHeight = cropperDimensions.height;
   const aspectRatio = cropperWidth / cropperHeight;
 
   // Cancels the cropper and closes the dialog

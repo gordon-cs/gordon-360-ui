@@ -19,6 +19,11 @@ import involvementService from 'services/involvements';
 import sessionService from 'services/session';
 import { Link, useNavigate } from 'react-router-dom';
 import { getCurrentPosters, hidePoster } from 'services/poster';
+import {
+  filterPostersByDimensions,
+  posterMatchesDimensions,
+  POSTER_DIMENSIONS,
+} from 'services/posterDimensions';
 import { useLocation } from 'react-router-dom';
 import CropPoster from './Forms/CropPoster';
 import { AuthGroup } from 'services/auth';
@@ -29,12 +34,14 @@ const LOADER_SIZE = 50;
 
 const Posters = () => {
   const [openUploadForm, setOpenUploadForm] = useState(false);
+  const [uploadType, setUploadType] = useState('poster');
   const [loadingInvolvements, setLoadingInvolvements] = useState(true);
   const { profile } = useUser();
   const [allInvolvements, setAllInvolvements] = useState([]);
   const [myInvolvements, setMyInvolvements] = useState([]);
   const [selectedSession, setSelectedSession] = useState('');
   const [croppedImage, setCroppedImage] = useState(null);
+  const [tvDisplayPreview, setTvDisplayPreview] = useState(null);
   const location = useLocation();
   const [openCropPoster, setOpenCropPoster] = useState(false);
   const [allPosters, setAllPosters] = useState([]);
@@ -42,6 +49,17 @@ const Posters = () => {
   const [posterToDelete, setPosterToDelete] = useState(null);
   const isSiteAdmin = useAuthGroups(AuthGroup.SiteAdmin);
   const isFaculty = useAuthGroups(AuthGroup.Faculty);
+  const canUploadPosters = useAuthGroups(
+    AuthGroup.FacStaff,
+    AuthGroup.Staff,
+    AuthGroup.Student,
+  ).some(Boolean);
+  const canUploadOrManagePosters =
+    canUploadPosters ||
+    myInvolvements.some(
+      (inv) =>
+        inv.Participation === Participation.Advisor || inv.Participation === Participation.Leader,
+    );
   const [openEditDialog, setOpenEditDialog] = useState(false);
   const [posterToEdit, setPosterToEdit] = useState(null);
 
@@ -77,8 +95,13 @@ const Posters = () => {
 
   useEffect(() => {
     const loadPosters = async () => {
-      const posters = await getCurrentPosters();
-      setAllPosters(posters);
+      try {
+        const posters = await getCurrentPosters();
+        setAllPosters(await filterPostersByDimensions(posters, POSTER_DIMENSIONS));
+      } catch (error) {
+        console.error('Failed to load posters:', error);
+        createSnackbar('Unable to load posters.', 'error');
+      }
     };
     loadPosters();
   }, []);
@@ -140,7 +163,9 @@ const Posters = () => {
 
   const clearOnClose = () => {
     setOpenUploadForm(false);
+    setUploadType('poster');
     setCroppedImage(null);
+    setTvDisplayPreview(null);
   };
 
   // Delete dialog logic
@@ -194,12 +219,16 @@ const Posters = () => {
                   setOpenEditDialog(false);
                   setPosterToEdit(null);
                 }}
-                onSubmitSuccess={(updatedPoster) => {
-                  setAllPosters((prev) =>
-                    prev.some((p) => p.ID === updatedPoster.ID)
-                      ? prev.map((p) => (p.ID === updatedPoster.ID ? updatedPoster : p))
-                      : [updatedPoster, ...prev],
-                  );
+                onSubmitSuccess={async (updatedPoster) => {
+                  if (await posterMatchesDimensions(updatedPoster, POSTER_DIMENSIONS)) {
+                    setAllPosters((prev) =>
+                      prev.some((p) => p.ID === updatedPoster.ID)
+                        ? prev.map((p) => (p.ID === updatedPoster.ID ? updatedPoster : p))
+                        : [updatedPoster, ...prev],
+                    );
+                  } else {
+                    setAllPosters((prev) => prev.filter((p) => p.ID !== updatedPoster.ID));
+                  }
                   setOpenEditDialog(false);
                   setPosterToEdit(null);
                 }}
@@ -210,25 +239,26 @@ const Posters = () => {
       </Dialog>
 
       {/* Upload Dialog */}
-      <Dialog
-        maxWidth="md"
-        fullWidth
-        open={openUploadForm}
-        onClose={() => setOpenUploadForm(false)}
-      >
+      <Dialog maxWidth="md" fullWidth open={openUploadForm} onClose={clearOnClose}>
         <Grid bgcolor={'var(--mui-palette-neutral-light)'} container spacing={0}>
-          <Grid item xs={12} md={croppedImage ? 6 : 12}>
+          <Grid item xs={12} md={croppedImage || tvDisplayPreview ? 6 : 12}>
             <Card variant="outlined">
-              <CardHeader title="Upload Poster" className="gc360_header" />
+              <CardHeader
+                title={uploadType === 'tv' ? 'Upload TV Display' : 'Upload Poster'}
+                className="gc360_header"
+              />
               <UploadForm
+                uploadType={uploadType}
                 onClose={clearOnClose}
                 onCropSubmit={handleCropSubmit}
+                onTvCropSubmit={setTvDisplayPreview}
                 createSnackbar={createSnackbar}
                 onSubmitSuccess={() => {
                   // New uploads start as "Pending Approval" and only reach the feed once a
                   // faculty member approves them, so don't add them to the live list here.
                   setOpenUploadForm(false);
                   setCroppedImage(null);
+                  setTvDisplayPreview(null);
                 }}
               />
             </Card>
@@ -263,6 +293,21 @@ const Posters = () => {
                   alt="Cropped Image"
                   src={croppedImage}
                   title="Cropped Image"
+                />
+              </Card>
+            </Grid>
+          )}
+          {tvDisplayPreview && (
+            <Grid item xs={12} md={6}>
+              <Card variant="outlined">
+                <CardHeader title="TV Display Preview" className="gc360_header" />
+                <CardMedia
+                  loading="lazy"
+                  component="img"
+                  alt="TV display preview"
+                  src={tvDisplayPreview}
+                  title="TV Display Preview"
+                  sx={{ aspectRatio: '16 / 9', objectFit: 'cover' }}
                 />
               </Card>
             </Grid>
@@ -343,10 +388,10 @@ const Posters = () => {
           <CardHeader
             title={
               <Grid container direction="row" alignItems="center" paddingRight={'5px'}>
-                <Grid item xs={7} align="left">
+                <Grid item xs={5} align="left">
                   My Upcoming Club Events
                 </Grid>
-                <Grid item xs={5} align="right">
+                <Grid item xs={7} align="right">
                   {isFaculty && (
                     <Button
                       variant="outlined"
@@ -358,23 +403,54 @@ const Posters = () => {
                       Poster Approval
                     </Button>
                   )}
-                  {myInvolvements.some(
-                    (inv) =>
-                      inv.Participation === Participation.Advisor ||
-                      inv.Participation === Participation.Leader,
-                  ) && (
-                    <Button
-                      variant="contained"
-                      color="secondary"
-                      onClick={() => setOpenUploadForm(true)}
-                    >
-                      {/(iPhone|iPod)/i.test(navigator.userAgent) ? (
-                        <FileUploadedRoundIcon />
-                      ) : (
-                        'Upload Poster'
-                      )}
-                    </Button>
-                  )}
+                  <Grid
+                    container
+                    spacing={1}
+                    justifyContent="flex-end"
+                    wrap="nowrap"
+                    sx={{ overflowX: 'auto' }}
+                  >
+                    {canUploadOrManagePosters && (
+                      <>
+                        <Grid item sx={{ flexShrink: 0 }}>
+                          <Button
+                            variant="contained"
+                            color="secondary"
+                            onClick={() => {
+                              setUploadType('tv');
+                              setCroppedImage(null);
+                              setTvDisplayPreview(null);
+                              setOpenUploadForm(true);
+                            }}
+                          >
+                            {/(iPhone|iPod)/i.test(navigator.userAgent) ? (
+                              <FileUploadedRoundIcon />
+                            ) : (
+                              'Upload TV Display'
+                            )}
+                          </Button>
+                        </Grid>
+                        <Grid item sx={{ flexShrink: 0 }}>
+                          <Button
+                            variant="contained"
+                            color="secondary"
+                            onClick={() => {
+                              setUploadType('poster');
+                              setTvDisplayPreview(null);
+                              setCroppedImage(null);
+                              setOpenUploadForm(true);
+                            }}
+                          >
+                            {/(iPhone|iPod)/i.test(navigator.userAgent) ? (
+                              <FileUploadedRoundIcon />
+                            ) : (
+                              'Upload Poster'
+                            )}
+                          </Button>
+                        </Grid>
+                      </>
+                    )}
+                  </Grid>
                 </Grid>
               </Grid>
             }
