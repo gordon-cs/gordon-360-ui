@@ -23,6 +23,7 @@ import Timesheets from './views/Timesheets';
 import RecIM from './views/RecIM';
 import Posters from './views/Posters';
 import HiddenPosters from './views/HiddenPosters';
+import PosterApproval from './views/PosterApproval';
 import RoomRanges from 'views/ResLife/components/RDView/components/RoomRanges';
 import CampusSafety from './views/LostAndFound';
 import Marketplace from './views/MarketPlace';
@@ -149,6 +150,11 @@ const routes = [
     name: 'Posters',
     path: '/posters',
     element: <Posters />,
+  },
+  {
+    name: 'Poster Approval',
+    path: '/posters/approval',
+    element: <PosterApproval />,
   },
   {
     name: 'Hidden Posters',

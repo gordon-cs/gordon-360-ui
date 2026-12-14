@@ -94,10 +94,27 @@ const makeRequest = async <TResponse>(
 export const parseResponse = async <TResponse>(res: Response): Promise<TResponse> => {
   try {
     const json = await res.text();
+
+    // Error responses may carry a plain-text message (e.g. a 409 explaining why a
+    // request conflicts); surface that text instead of a JSON parse error.
+    if (!res.ok && json.length) {
+      try {
+        JSON.parse(json);
+      } catch {
+        return Promise.reject(createError(new Error(json), res));
+      }
+    }
+
     const data: TResponse = json.length ? JSON.parse(json) : {};
 
     // Throw error when response status code is bad
     if (!res.ok) {
+      // The API sends error messages as JSON strings (e.g. Conflict("msg") -> "msg").
+      // createError only reads `.message`, so wrap the string to keep the server's message
+      // for 401/404/409. Other statuses still reject with the raw string, as before.
+      if (typeof data === 'string' && [401, 404, 409].includes(res.status)) {
+        return Promise.reject(createError(new Error(data), res));
+      }
       // @ts-ignore
       return Promise.reject(createError(data, res));
     }

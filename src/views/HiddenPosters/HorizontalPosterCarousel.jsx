@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { Swiper, SwiperSlide } from 'swiper/react';
 import { Autoplay, Keyboard, Pagination } from 'swiper/modules';
 import { getCurrentPosters } from 'services/poster';
+import { filterPostersByDimensions, TV_SLIDE_DIMENSIONS } from 'services/posterDimensions';
 import 'swiper/css';
 import 'swiper/css/pagination';
 import './HorizontalPosterCarousel.scss';
@@ -11,15 +12,25 @@ const HorizontalPosterCarousel = ({ postersOverride }) => {
   const [loadError, setLoadError] = useState(false);
 
   useEffect(() => {
-    if (postersOverride !== undefined) {
-      setPosters(postersOverride);
-      setLoadError(false);
-      return;
-    }
+    let active = true;
+    const loadPosters = async () => {
+      try {
+        const currentPosters = postersOverride ?? (await getCurrentPosters());
+        const tvSlides = await filterPostersByDimensions(currentPosters, TV_SLIDE_DIMENSIONS);
+        if (active) {
+          setPosters(tvSlides);
+          setLoadError(false);
+        }
+      } catch (error) {
+        console.error('Failed to load TV slides:', error);
+        if (active) setLoadError(true);
+      }
+    };
 
-    getCurrentPosters()
-      .then(setPosters)
-      .catch(() => setLoadError(true));
+    loadPosters();
+    return () => {
+      active = false;
+    };
   }, [postersOverride]);
 
   if (loadError) {

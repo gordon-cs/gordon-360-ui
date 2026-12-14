@@ -5,6 +5,7 @@ import 'swiper/css/pagination';
 import 'swiper/css/navigation';
 import 'swiper/css/effect-coverflow';
 import { getCurrentPosters } from 'services/poster';
+import { filterPostersByDimensions, POSTER_DIMENSIONS } from 'services/posterDimensions';
 import { Autoplay, Pagination, Navigation, Keyboard, EffectCoverflow } from 'swiper/modules';
 import './PosterSwiper.scss';
 import { Link } from 'react-router-dom';
@@ -12,14 +13,28 @@ import { Card, CardMedia, Grid, Typography } from '@mui/material';
 
 const PosterSwiper = ({ showManagementLinks = true, postersOverride }) => {
   const [currentPosters, setCurrentPosters] = useState([]);
+  const [loadError, setLoadError] = useState(false);
 
   useEffect(() => {
-    if (postersOverride !== undefined) {
-      setCurrentPosters(postersOverride);
-      return;
-    }
+    let active = true;
+    const loadPosters = async () => {
+      try {
+        const posters = postersOverride ?? (await getCurrentPosters());
+        const standardPosters = await filterPostersByDimensions(posters, POSTER_DIMENSIONS);
+        if (active) {
+          setCurrentPosters(standardPosters);
+          setLoadError(false);
+        }
+      } catch (error) {
+        console.error('Failed to load posters:', error);
+        if (active) setLoadError(true);
+      }
+    };
 
-    getCurrentPosters().then(setCurrentPosters);
+    loadPosters();
+    return () => {
+      active = false;
+    };
   }, [postersOverride]);
 
   const noPostersContent = (
@@ -43,9 +58,11 @@ const PosterSwiper = ({ showManagementLinks = true, postersOverride }) => {
           fontSize: '1.3rem',
         }}
       >
-        {showManagementLinks
-          ? 'No posters available. Click to add yours!'
-          : 'No posters available.'}
+        {loadError
+          ? 'Could not load posters.'
+          : showManagementLinks
+            ? 'No posters available. Click to add yours!'
+            : 'No posters available.'}
       </Typography>
     </div>
   );

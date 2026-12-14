@@ -10,9 +10,11 @@ import {
 } from '@mui/material';
 import { useState, useEffect } from 'react';
 import { getCurrentPostersByActivityCode } from 'services/poster';
+import { filterPostersByDimensions, POSTER_DIMENSIONS } from 'services/posterDimensions';
 
 const ClubPosters = ({ clubName, clubCode }) => {
   const [posters, setPosters] = useState([]);
+  const [loadError, setLoadError] = useState(false);
   const [open, setOpen] = useState(false);
   const [selectedPoster, setSelectedPoster] = useState(null);
 
@@ -20,9 +22,11 @@ const ClubPosters = ({ clubName, clubCode }) => {
     const fetchPosters = async () => {
       try {
         const ActivityPosters = await getCurrentPostersByActivityCode(clubCode);
-        setPosters(ActivityPosters);
+        setPosters(await filterPostersByDimensions(ActivityPosters, POSTER_DIMENSIONS));
+        setLoadError(false);
       } catch (error) {
         console.error('Failed to load posters:', error);
+        setLoadError(true);
         setPosters([]);
       }
     };
@@ -62,7 +66,13 @@ const ClubPosters = ({ clubName, clubCode }) => {
             alignItems="stretch"
             sx={{ minHeight: '30vh' }}
           >
-            {posters.length > 0 ? (
+            {loadError ? (
+              <Grid item>
+                <Typography variant="h5" align="center">
+                  Could not load posters. Please try again later.
+                </Typography>
+              </Grid>
+            ) : posters.length > 0 ? (
               posters.map((item) => (
                 <Grid item xs={6} sm={4} md={3} lg={4} xl={3} key={item.key}>
                   <Card variant="outlined" elevation={0} sx={{ position: 'auto' }}>
