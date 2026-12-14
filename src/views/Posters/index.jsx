@@ -49,17 +49,8 @@ const Posters = () => {
   const [posterToDelete, setPosterToDelete] = useState(null);
   const isSiteAdmin = useAuthGroups(AuthGroup.SiteAdmin);
   const isFaculty = useAuthGroups(AuthGroup.Faculty);
-  const canUploadPosters = useAuthGroups(
-    AuthGroup.FacStaff,
-    AuthGroup.Staff,
-    AuthGroup.Student,
-  ).some(Boolean);
-  const canUploadOrManagePosters =
-    canUploadPosters ||
-    myInvolvements.some(
-      (inv) =>
-        inv.Participation === Participation.Advisor || inv.Participation === Participation.Leader,
-    );
+  // Any logged-in user can upload a poster for any club; uploads go to faculty for approval.
+  const canUploadOrManagePosters = Boolean(profile);
   const [openEditDialog, setOpenEditDialog] = useState(false);
   const [posterToEdit, setPosterToEdit] = useState(null);
 

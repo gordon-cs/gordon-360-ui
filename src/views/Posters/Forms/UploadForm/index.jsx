@@ -8,7 +8,6 @@ import {
   DialogContent,
   CardHeader,
 } from '@mui/material';
-import membershipService, { Participation } from 'services/membership';
 import CropPoster from '../CropPoster';
 import PosterCheck from '../ApprovedDialogue';
 import AddCircleRoundedIcon from '@mui/icons-material/AddCircleRounded';
@@ -19,8 +18,9 @@ import sessionService from 'services/session';
 import { useLocation } from 'react-router-dom';
 import styles from './UploadForm.module.scss';
 
-const getCurrentDateTime = () => {
+const getCurrentDateTime = (daysFromNow = 0) => {
   const now = new Date();
+  now.setDate(now.getDate() + daysFromNow);
   const pad = (value) => String(value).padStart(2, '0');
 
   return `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}T${pad(
@@ -54,13 +54,16 @@ const UploadForm = ({
   const [openCropPoster, setOpenCropPoster] = useState(false);
   const [openTvSlideCropper, setOpenTvSlideCropper] = useState(false);
   const [openPosterCheck, setOpenPosterCheck] = useState(false);
-  const [startTime, setStartTime] = useState(getCurrentDateTime);
-  const [endTime, setEndTime] = useState(getCurrentDateTime);
+  const [startTime, setStartTime] = useState(() => getCurrentDateTime());
+  // Default the end a day after the start so the form isn't invalid out of the box.
+  const [endTime, setEndTime] = useState(() => getCurrentDateTime(1));
+  const endBeforeStart =
+    Boolean(startTime) && Boolean(endTime) && new Date(endTime) <= new Date(startTime);
   const [title, setTitle] = useState('');
   const [description, setDescription] = useState('');
   const [isSubmitDisabled, setIsSubmitDisabled] = useState(true);
   const { profile } = useUser();
-  const [myInvolvements, setMyInvolvements] = useState([]);
+  const [availableClubs, setAvailableClubs] = useState([]);
   const [selectedSession, setSelectedSession] = useState('');
   const location = useLocation();
   const sessionFromURL = new URLSearchParams(location.search).get('session');
@@ -129,22 +132,22 @@ const UploadForm = ({
     onTvCropSubmit?.(imageData);
   };
 
+  // Anyone may upload a poster for any club offered in the selected session; the backend
+  // only requires that ACT_CDE refers to an existing activity (FK to ACT_INFO).
   useEffect(() => {
-    const updateInvolvements = async () => {
-      if (profile) {
-        const involvements = await membershipService.get({
-          username: profile.AD_Username,
-          sessionCode: selectedSession,
-          participationTypes: [Participation.Advisor, Participation.Leader],
-        });
-        setMyInvolvements(involvements);
+    const loadClubs = async () => {
+      try {
+        setAvailableClubs(await involvementService.getAll(selectedSession));
+      } catch (error) {
+        console.error('Failed to load clubs:', error);
+        setAvailableClubs([]);
       }
     };
 
     if (selectedSession) {
-      updateInvolvements();
+      loadClubs();
     }
-  }, [selectedSession, profile]);
+  }, [selectedSession]);
 
   useEffect(() => {
     const checkIfFormIsValid = () => {
@@ -153,27 +156,18 @@ const UploadForm = ({
         : isTvOnly
           ? Boolean(tvSlideImage)
           : Boolean(croppedImage);
+      // Mirrors what the backend needs to accept a poster: a club (ACT_CDE), a title,
+      // an image, valid display dates with the end after the start, and a logged-in uploader.
+      const datesAreValid =
+        Boolean(startTime) && Boolean(endTime) && new Date(endTime) > new Date(startTime);
       const isValid =
-        startTime &&
-        endTime &&
-        title &&
-        description &&
+        Boolean(profile?.AD_Username) &&
+        datesAreValid &&
+        title.trim() &&
+        description.trim() &&
         imageIsValid &&
+        (isEditing || Boolean(selectedClub)) &&
         (selectedClub !== 'CEC' || priorityStatus);
-
-      console.log('Form validity check:', {
-        startTime,
-        endTime,
-        title,
-        description,
-        selectedClub,
-        croppedImage,
-        tvSlideImage,
-        imageIsValid,
-        priorityStatus,
-        isEditing,
-        isValid,
-      });
 
       setIsSubmitDisabled(!isValid);
     };
@@ -191,6 +185,7 @@ const UploadForm = ({
     isEditing,
     isTvOnly,
     poster,
+    profile,
   ]);
 
   const handleClubChange = (event) => {
@@ -208,7 +203,7 @@ const UploadForm = ({
       ImagePath: isTvOnly ? tvSlideImage : croppedImage,
       VisibleDate: startTime,
       ExpirationDate: endTime,
-      UploaderADUsername: profile.AD_Username,
+      UploaderADUsername: profile?.AD_Username,
       Priority: priorityStatus === 1 ? 1 : 0,
       Status: 1,
     };
@@ -302,6 +297,8 @@ const UploadForm = ({
             required
             value={endTime}
             onChange={(e) => setEndTime(setMinutesToZero(e.target.value))}
+            error={endBeforeStart}
+            helperText={endBeforeStart ? 'Must be after "Display After"' : ''}
             inputProps={{ step: 3600 }}
             InputLabelProps={{
               classes: {
@@ -364,6 +361,7 @@ const UploadForm = ({
             <TextField
               select
               label="Select Club"
+              required
               value={selectedClub}
               onChange={handleClubChange}
               variant="outlined"
@@ -380,7 +378,7 @@ const UploadForm = ({
               }}
               sx={getTextFieldSX('var(--mui-palette-secondary-main)')}
             >
-              {myInvolvements.map((involvement) => (
+              {availableClubs.map((involvement) => (
                 <MenuItem key={involvement.ActivityCode} value={involvement.ActivityCode}>
                   {involvement.ActivityDescription}
                 </MenuItem>
